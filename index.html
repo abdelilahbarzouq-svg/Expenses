@@ -21,7 +21,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-u
 .big small{font:500 16px Inter,sans-serif;color:var(--mut);margin-left:6px}
 .split{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px;font-size:13px;color:var(--mut);padding:2px 0 10px}
 .split b{color:var(--ink);font-weight:600;white-space:nowrap}
-.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--card);border-radius:12px;padding:4px;margin-bottom:4px}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:var(--card);border-radius:12px;padding:4px;margin-bottom:4px}
 .tabs button{height:40px;border:0;border-radius:9px;background:transparent;color:var(--mut);font:500 15px Inter,sans-serif;cursor:pointer}
 .tabs button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
 .day{margin-top:18px}
@@ -69,6 +69,13 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outli
 .foot{font-size:13px;color:var(--mut);text-align:center;margin-top:26px}
 .panel .filebtn{display:flex;align-items:center;justify-content:center;text-align:center;margin:0!important}
 .vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.lsum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.lsum>div{background:var(--card);border-radius:12px;padding:12px 14px}
+.lsum b{display:block;font:600 clamp(20px,6.5vw,27px)/1.2 Spectral,Georgia,serif;white-space:nowrap}
+.pos{color:light-dark(#1d7a4a,#6fd39c)}.neg{color:var(--bad)}
+.mini{height:5px;background:var(--card);border-radius:3px;overflow:hidden;margin-top:6px}.mini i{display:block;height:100%;background:var(--acc)}
+.pay{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.prow{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:2px 0}.prow span{flex:1;color:var(--mut);font-size:14px}.prow b{white-space:nowrap}
 .link{background:none;border:0;color:var(--acc);font:500 15px Inter,sans-serif;padding:8px;min-height:44px;cursor:pointer}
 .toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
@@ -94,7 +101,8 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 let S;try{S=JSON.parse($('#data').textContent)}catch(e){S={}}
 S.settings=Object.assign({acc:['Account 1','Account 2'],who:['Me','My wife'],cur:'MAD'},S.settings||{});
-S.items=S.items||[];S.del=S.del||[];S.st=S.st||0;
+S.items=S.items||[];S.del=S.del||[];S.st=S.st||0;S.loans=S.loans||[];S.ldel=S.ldel||[];
+function mergeList(a,b,del){const dl=new Set(del),m=new Map();for(const it of [...a,...b]){if(!it||!it.id||dl.has(it.id))continue;const p=m.get(it.id);if(!p||(it.t||0)>(p.t||0))m.set(it.id,it)}return [...m.values()]}
 const LK='expense-book-v1';
 let local=null;try{local=JSON.parse(localStorage.getItem(LK)||'null')}catch(e){}
 if(local&&Array.isArray(local.items)){
@@ -102,13 +110,15 @@ if(local&&Array.isArray(local.items)){
   for(const it of [...S.items,...local.items]){if(dl.has(it.id))continue;const p=m.get(it.id);if(!p||(it.t||0)>(p.t||0))m.set(it.id,it)}
   S.items=[...m.values()];S.del=[...dl];
   if((local.st||0)>S.st){S.settings=local.settings;S.st=local.st}
+  S.ldel=[...new Set([...S.ldel,...(local.ldel||[])])];S.loans=mergeList(S.loans,local.loans||[],S.ldel);
+  if(local.ask!==undefined)S.ask=local.ask;if(local.fb)S.fb=local.fb;
 }
 
 let view=CUR,tab='month',F=null,pend=null;const dlns=true;
 if(S.ask===undefined)S.ask=true;
 const FNAME='expenses-backup.json';
 const fbText=()=>S.fb?'Last copy saved to Files: '+new Date(S.fb).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'No copy saved to Files yet.';
-function backupJSON(){return JSON.stringify({app:'expense-book',v:1,saved:new Date().toISOString(),data:{settings:S.settings,st:S.st,items:S.items,del:S.del}},null,1)}
+function backupJSON(){return JSON.stringify({app:'expense-book',v:1,saved:new Date().toISOString(),data:{settings:S.settings,st:S.st,items:S.items,del:S.del,loans:S.loans,ldel:S.ldel}},null,1)}
 function fileSave(quiet){const at=Date.now(),txt=backupJSON();
   const ok=()=>{S.fb=at;try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}toast('Copy saved');const f=$('#s-fb');if(f)f.textContent=fbText();return true};
   try{const file=new File([txt],FNAME,{type:'application/json'});
@@ -170,15 +180,15 @@ function render(){
   $('#root').innerHTML=`<div class="wrap"><header class="top"><div class="mnav"><button class="ib" data-a="prev" aria-label="Previous month">‹</button><h1>${esc(mLabel(view))}</h1><button class="ib" data-a="next" aria-label="Next month"${view>=CUR?' disabled':''}>›</button></div>
   <div class="total"><span class="lab">${view===CUR?'Spent so far this month':'Spent that month'}</span><div class="big">${money(sum(its))}<small>${esc(s.cur)}</small></div></div>
   <div class="split">${s.acc.map((a,x)=>`<span>${esc(a)} <b>${money(sum(its.filter(i=>i.acc===x)))}</b></span>`).join('')}<span>Cash <b>${money(sum(its.filter(i=>i.pay==='cash')))}</b></span>${view!==CUR?'<button class="link" data-a="today" style="min-height:0;padding:0">Back to today</button>':''}</div>
-  <nav class="tabs">${[['month','Days'],['summary','Summary'],['history','History']].map(([k,l])=>`<button data-tab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</nav></header>
-  <main>${tab==='month'?monthHTML():tab==='summary'?summaryHTML():historyHTML()}</main>
+  <nav class="tabs">${[['month','Days'],['summary','Summary'],['history','History'],['loans','Loans']].map(([k,l])=>`<button data-tab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</nav></header>
+  <main>${tab==='month'?monthHTML():tab==='summary'?summaryHTML():tab==='loans'?loansHTML():historyHTML()}</main>
   <div class="foot"><span id="sync">${syncText()}</span><br><button class="link" data-a="settings">Settings and CSV export</button></div></div>
-  <button class="fab" data-a="add">+ Add expense</button>
+  ${tab==='loans'?'<button class="fab" data-a="lend">+ New loan</button>':'<button class="fab" data-a="add">+ Add expense</button>'}
   <div class="ov" id="ov"><div class="panel" id="panel" role="dialog" aria-modal="true"></div></div><div class="toast" id="toast"></div>`}
 
 let tt=0;function toast(m){const t=$('#toast');if(!t)return;t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)}
 const showSheet=()=>requestAnimationFrame(()=>$('#ov').classList.add('open'));
-function closeSheet(){F=null;const o=$('#ov');if(o)o.classList.remove('open')}
+function closeSheet(){F=null;L=null;D=null;const o=$('#ov');if(o)o.classList.remove('open')}
 
 function openForm(it){
   const l=lastItem();
@@ -247,6 +257,10 @@ function persist(msg,after){
 document.addEventListener('click',e=>{
   if(e.target.id==='ov'){closeSheet();return}
   const b=e.target.closest('button');if(!b)return;
+  const lsg=b.closest('[data-lseg]');
+  if(lsg&&L){L.dir=b.dataset.v;for(const x of lsg.children)x.setAttribute('aria-pressed',String(x===b));return}
+  if(b.dataset.loan){openLoan(b.dataset.loan);return}
+  if(b.dataset.unpay&&D){const l=S.loans.find(x=>x.id===D);if(l){l.pays=l.pays.filter(p=>p.id!==b.dataset.unpay);loanChanged(l,'Repayment removed')}return}
   const sg=b.closest('[data-seg]');
   if(sg&&F){const k=sg.dataset.seg,v=b.dataset.v;F[k]=k==='acc'||k==='who'?+v:v;
     for(const x of sg.children)x.setAttribute('aria-pressed',String(x===b));
@@ -266,26 +280,86 @@ document.addEventListener('click',e=>{
   else if(a==='ssave')ssave();
   else if(a==='csv')download();
   else if(a==='copy')copy();
+  else if(a==='lend')openLoanForm('out');
+  else if(a==='borrow')openLoanForm('in');
+  else if(a==='lsave')lsave();
+  else if(a==='pay')pay(false);
+  else if(a==='payall')pay(true);
+  else if(a==='ledit'){const l=S.loans.find(x=>x.id===D);if(l)openLoanForm(l.dir,l)}
+  else if(a==='ldel'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to delete';return}
+    const id=D;S.loans=S.loans.filter(x=>x.id!==id);S.ldel.push(id);const fp=S.ask?fileSave(true):null;closeSheet();render();persist('Loan deleted',fp)}
   else if(a==='fsave'){fileSave(false)}
   else if(a==='merge'&&pend){mergeIn(pend);pend=null;closeSheet();render();persist('Expenses loaded')}
   else if(b.dataset.ask){S.ask=b.dataset.ask==='1';for(const x of b.parentNode.children)x.setAttribute('aria-pressed',String(x===b));persist(S.ask?'Will offer to save to Files':'Won’t ask after each expense')}
 });
 document.addEventListener('input',e=>{const t=e.target;
+  if(L&&t.id&&t.id.startsWith('l-')){L[t.id.slice(2)]=t.value}
   if(F&&t.id&&t.id.startsWith('f-')){F[t.id.slice(2)]=t.value;if(t.id==='f-amt'||t.id==='f-ppl')calc()}
   if(t.id==='q'){Q.q=t.value;$('#hres').innerHTML=histRes()}});
+let L=null,D=null;
+const rem=l=>Math.round((l.amt-l.pays.reduce((s,p)=>s+p.amt,0))*100)/100;
+const people=()=>[...new Set(S.loans.map(l=>l.person).filter(Boolean))].sort();
+function loansHTML(){
+  const byD=(a,b)=>b.date.localeCompare(a.date)||(b.t||0)-(a.t||0);
+  const open=S.loans.filter(l=>rem(l)>0).sort(byD),done=S.loans.filter(l=>rem(l)<=0).sort(byD);
+  const out=open.filter(l=>l.dir==='out'),inn=open.filter(l=>l.dir==='in'),tot=a=>a.reduce((s,l)=>s+rem(l),0);
+  const card=l=>{const r=rem(l),paid=Math.round((l.amt-r)*100)/100;
+    return `<button class="row" data-loan="${esc(l.id)}"><i class="dot" style="background:${l.dir==='out'?'#1d7a4a':'#be123c'}"></i><div class="rm"><div class="rt">${esc(l.person)}</div><div class="rs">${l.dir==='out'?'Lent':'Borrowed'} ${esc(dLabel(l.date))} · ${r>0?(paid>0?`${money(paid)} of ${money(l.amt)} paid back`:`${money(l.amt)}, nothing paid back yet`):`${money(l.amt)}, fully paid back`}${l.note?' · '+esc(l.note):''}</div>${r>0&&paid>0?`<div class="mini"><i style="width:${(paid/l.amt*100).toFixed(1)}%"></i></div>`:''}</div><div class="ra">${r>0?money(r):'Paid'}</div></button>`};
+  let h=`<div class="lsum"><div><span class="lab">People owe you</span><b class="pos">${money(tot(out))}</b></div><div><span class="lab">You owe</span><b class="neg">${money(tot(inn))}</b></div></div>
+  <div class="acts"><button type="button" class="ghost" data-a="lend">+ I lent</button><button type="button" class="ghost" data-a="borrow">+ I borrowed</button></div>`;
+  h+='<h3 class="sec">They owe you</h3>'+(out.length?out.map(card).join(''):'<p class="empty">Nobody owes you money right now.</p>');
+  h+='<h3 class="sec">You owe</h3>'+(inn.length?inn.map(card).join(''):'<p class="empty">You don’t owe anyone right now.</p>');
+  if(done.length)h+='<h3 class="sec">Paid back</h3><p class="rs">Tap one to see it or delete it.</p>'+done.map(card).join('');
+  return h}
+function openLoanForm(dir,l){F=null;D=null;
+  L=l?{...l,amt:String(l.amt).replace('.',',')}:{id:null,dir,person:'',amt:'',date:TODAY,note:''};
+  $('#panel').innerHTML=`<div class="sh-head"><h2>${L.id?'Edit loan':'New loan'}</h2><button class="ib" data-a="close" aria-label="Close">×</button></div>
+  <div class="fl"><span>Who owes who</span><div class="seg" data-lseg="dir"><button type="button" data-v="out" aria-pressed="${L.dir==='out'}">I lent · they owe me</button><button type="button" data-v="in" aria-pressed="${L.dir==='in'}">I borrowed · I owe</button></div></div>
+  <label><span>Person</span><input id="l-person" list="ppl" autocomplete="off" placeholder="Name" value="${esc(L.person)}"></label><datalist id="ppl">${people().map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
+  <label class="amt"><span>Amount (${esc(S.settings.cur)})</span><input id="l-amt" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(L.amt)}"></label>
+  <label><span>Date</span><input id="l-date" type="date" value="${esc(L.date)}"></label>
+  <label><span>Note (optional)</span><input id="l-note" autocomplete="off" value="${esc(L.note)}"></label>
+  <p class="err" id="l-err" role="alert"></p>
+  <div class="acts"><button type="button" class="pri" data-a="lsave">${L.id?'Save changes':'Save loan'}</button></div>`;showSheet()}
+function lsave(){const e=m=>{$('#l-err').textContent=m},a=num(L.amt);
+  if(!String(L.person||'').trim())return e('Enter a name.');if(!(a>0))return e('Enter the amount.');if(!/^\d{4}-\d{2}-\d{2}$/.test(L.date||''))return e('Pick a date.');
+  const old=S.loans.find(x=>x.id===L.id),pays=old?old.pays:[];
+  if(pays.reduce((s,p)=>s+p.amt,0)>a+0.001)return e('That’s less than what was already paid back.');
+  const l={id:L.id||uid(),dir:L.dir,person:L.person.trim(),amt:Math.round(a*100)/100,date:L.date,note:String(L.note||'').trim(),pays,t:Date.now()};
+  if(old)Object.assign(old,l);else S.loans.push(l);
+  const fp=S.ask?fileSave(true):null;closeSheet();tab='loans';render();persist('Loan saved',fp)}
+function openLoan(id){const l=S.loans.find(x=>x.id===id);if(!l)return closeSheet();F=null;L=null;D=id;const r=rem(l),o=l.dir==='out';
+  $('#panel').innerHTML=`<div class="sh-head"><h2>${esc(l.person)}</h2><button class="ib" data-a="close" aria-label="Close">×</button></div>
+  <p class="rs">${o?'Owes you':'You owe them'} · since ${esc(dLabel(l.date))}${l.note?' · '+esc(l.note):''}</p>
+  <div class="big" style="margin:6px 0 0">${money(r)}<small>${esc(S.settings.cur)}</small></div><p class="rs" style="margin-top:0">left, out of ${money(l.amt)}</p>
+  ${r>0?`<h3 class="sec">${o?'They paid you back':'You paid them back'}</h3>
+  <div class="pay"><label style="margin:0"><span>Amount</span><input id="p-amt" inputmode="decimal" autocomplete="off" placeholder="0,00"></label><label style="margin:0"><span>Date</span><input id="p-date" type="date" value="${TODAY}"></label></div>
+  <p class="err" id="p-err" role="alert"></p>
+  <div class="acts"><button type="button" class="pri" data-a="pay">Subtract this amount</button></div>
+  <div class="acts"><button type="button" class="ghost" data-a="payall">${o?'They paid it all':'I paid it all'} (${money(r)})</button></div>`:'<p class="calc">Fully paid back. You can delete it now.</p>'}
+  ${l.pays.length?'<h3 class="sec">Repayments</h3>'+[...l.pays].sort((a,b)=>b.date.localeCompare(a.date)).map(p=>`<div class="prow"><span>${esc(dLabel(p.date))}</span><b>−${money(p.amt)}</b><button type="button" class="link" data-unpay="${esc(p.id)}">Undo</button></div>`).join(''):''}
+  <div class="acts" style="margin-top:22px"><button type="button" class="ghost" data-a="ledit">Edit</button><button type="button" class="ghost danger" data-a="ldel">Delete loan</button></div>`;showSheet()}
+function loanChanged(l,msg){l.t=Date.now();const fp=S.ask?fileSave(true):null;render();persist(msg,fp);openLoan(l.id)}
+function pay(all){const l=S.loans.find(x=>x.id===D);if(!l)return;const r=rem(l);
+  const a=all?r:num($('#p-amt').value),d=all?TODAY:$('#p-date').value;
+  if(!(a>0))return $('#p-err').textContent='Enter how much was paid.';
+  if(a>r+0.001)return $('#p-err').textContent=`That’s more than what’s left (${money(r)}).`;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return $('#p-err').textContent='Pick a date.';
+  l.pays.push({id:uid(),amt:Math.round(a*100)/100,date:d});loanChanged(l,rem(l)<=0?'Fully paid back':'Subtracted')}
 function mergeIn(d){const dl=new Set([...S.del,...(d.del||[])]),m=new Map();
   for(const it of [...S.items,...d.items]){if(!it||!it.id||dl.has(it.id))continue;const p=m.get(it.id);if(!p||(it.t||0)>(p.t||0))m.set(it.id,it)}
-  S.items=[...m.values()];S.del=[...dl];if((d.st||0)>(S.st||0)&&d.settings){S.settings=d.settings;S.st=d.st}}
+  S.items=[...m.values()];S.del=[...dl];if((d.st||0)>(S.st||0)&&d.settings){S.settings=d.settings;S.st=d.st}
+  S.ldel=[...new Set([...S.ldel,...(d.ldel||[])])];S.loans=mergeList(S.loans,Array.isArray(d.loans)?d.loans.filter(l=>l&&typeof l.amt==='number'&&Array.isArray(l.pays)):[],S.ldel)}
 function readFile(f){const out=$('#s-load');const r=new FileReader();
   r.onload=()=>{try{const j=JSON.parse(r.result),d=j&&j.data;
     if(!d||!Array.isArray(d.items)||!d.items.every(i=>i&&typeof i.id==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(i.date)&&typeof i.amt==='number'))throw 0;
-    const have=new Set(S.items.map(i=>i.id)),n=d.items.filter(i=>!have.has(i.id)).length;pend=d;
-    out.innerHTML='';const p=document.createElement('span');p.textContent=`File from ${j.saved?new Date(j.saved).toLocaleDateString('en-GB'):'an earlier save'}: ${d.items.length} expenses, ${n} not in the app yet. `;out.appendChild(p);
+    const have=new Set(S.items.map(i=>i.id)),n=d.items.filter(i=>!have.has(i.id)).length;pend=d;const nl=Array.isArray(d.loans)?d.loans.length:0;
+    out.innerHTML='';const p=document.createElement('span');p.textContent=`File from ${j.saved?new Date(j.saved).toLocaleDateString('en-GB'):'an earlier save'}: ${d.items.length} expenses (${n} not in the app yet)${nl?`, ${nl} loans`:''}. `;out.appendChild(p);
     const b=document.createElement('button');b.type='button';b.className='link';b.dataset.a='merge';b.textContent='Add them to the app';out.appendChild(b)}
   catch(e){pend=null;out.textContent='That file isn’t an expenses backup from this app.'}};
   r.onerror=()=>{out.textContent='Couldn’t read that file.'};r.readAsText(f)}
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='s-file'&&t.files&&t.files[0]){readFile(t.files[0]);t.value='';return}if(t.dataset.q){Q[t.dataset.q]=t.value;$('#hres').innerHTML=histRes()}
-  if(F&&t.id==='f-date')F.date=t.value});
+  if(F&&t.id==='f-date')F.date=t.value;if(L&&t.id==='l-date')L.date=t.value});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 
 render();
